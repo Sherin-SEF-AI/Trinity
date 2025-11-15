@@ -1,0 +1,42 @@
+version: '3.8'
+
+services:
+  sentinel:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: sentinel:latest
+    container_name: sentinel-system
+
+    runtime: nvidia
+
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=all
+      - NVIDIA_DRIVER_CAPABILITIES=compute,utility,video
+      - DISPLAY=${DISPLAY}
+
+    volumes:
+      - ./sentinel/configs:/app/sentinel/configs
+      - ./sentinel/models:/app/sentinel/models
+      - ./sentinel/scenarios:/app/sentinel/scenarios
+      - ./sentinel/logs:/app/sentinel/logs
+      - /tmp/.X11-unix:/tmp/.X11-unix:rw
+
+    devices:
+      - /dev/video0:/dev/video0  # Interior camera
+      - /dev/video1:/dev/video1  # Front-left camera
+      - /dev/video2:/dev/video2  # Front-right camera
+
+    ports:
+      - "8000:8000"  # Web dashboard
+
+    restart: unless-stopped
+
+    command: python3 main.py --config sentinel/configs/default.yaml
+
+    networks:
+      - sentinel-network
+
+networks:
+  sentinel-network:
+    driver: bridge

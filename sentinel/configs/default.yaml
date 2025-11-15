@@ -1,0 +1,338 @@
+# SENTINEL System Configuration
+# Smart Environment & Driver Intelligence System
+
+# System Information
+system:
+  name: "SENTINEL"
+  version: "1.0.0"
+  log_level: "INFO"  # DEBUG, INFO, WARNING, ERROR, CRITICAL
+  log_dir: "sentinel/logs"
+  enable_console_logging: true
+  enable_file_logging: true
+
+# Camera Configuration
+cameras:
+  interior:
+    device: 0
+    resolution: [640, 480]
+    fps: 30
+    calibration: "sentinel/configs/calibration/interior.yaml"
+    enabled: true
+
+  front_left:
+    device: 1
+    resolution: [1280, 720]
+    fps: 30
+    calibration: "sentinel/configs/calibration/front_left.yaml"
+    enabled: true
+
+  front_right:
+    device: 2
+    resolution: [1280, 720]
+    fps: 30
+    calibration: "sentinel/configs/calibration/front_right.yaml"
+    enabled: true
+
+  sync:
+    tolerance_ms: 5  # Maximum timestamp difference for synchronization
+    buffer_size: 30  # Frame buffer size
+    timeout_s: 1.0   # Timeout for frame acquisition
+
+# Bird's Eye View Configuration
+bev:
+  output_size: [640, 640]  # pixels
+  scale: 0.1  # meters per pixel (0.1m = 10cm per pixel)
+  vehicle_position: [320, 480]  # pixel coordinates in BEV (center-bottom)
+  blending_method: "multiband"  # Options: "multiband", "linear", "average"
+  blend_width: 50  # pixels for overlap blending
+  mask_vehicle_body: true
+  apply_temporal_smoothing: true
+  smoothing_alpha: 0.7
+
+# Semantic Segmentation Configuration
+segmentation:
+  model:
+    architecture: "DeepLabV3Plus"  # Options: "DeepLabV3Plus", "UNet", "BEVFormer"
+    backbone: "ResNet50"
+    input_size: [640, 640, 3]
+    num_classes: 9
+    pretrained: "sentinel/models/segmentation/bev_segmentation.pth"
+
+  classes:
+    0: "background"
+    1: "road"
+    2: "lane_marking"
+    3: "vehicle"
+    4: "pedestrian"
+    5: "cyclist"
+    6: "obstacle"
+    7: "parking_space"
+    8: "curb"
+
+  inference:
+    device: "cuda"  # Options: "cuda", "cpu"
+    precision: "fp16"  # Options: "fp32", "fp16"
+    batch_size: 1
+    temporal_smoothing: true
+    smoothing_alpha: 0.7
+    confidence_threshold: 0.5
+
+# Object Detection Configuration
+detection:
+  detector:
+    architecture: "YOLOv8"  # Options: "YOLOv8", "YOLOv9", "DETR3D"
+    variant: "yolov8m"
+    input_size: [640, 640]
+    pretrained: "sentinel/models/detection/yolov8m.pt"
+    fine_tuned: "sentinel/models/detection/yolov8m_automotive.pt"
+
+    classes:
+      - "vehicle"
+      - "pedestrian"
+      - "cyclist"
+      - "traffic_sign"
+      - "traffic_light"
+
+    confidence_threshold: 0.5
+    nms_threshold: 0.4
+    max_detections: 100
+
+  fusion:
+    method: "hungarian"  # Hungarian algorithm for association
+    iou_threshold_3d: 0.3
+    confidence_weighting: true
+    enable_depth_estimation: true
+
+  tracking:
+    algorithm: "DeepSORT"
+    max_age: 30  # frames
+    min_hits: 3
+    iou_threshold: 0.3
+    feature_distance_threshold: 0.7
+
+  inference:
+    device: "cuda"
+    precision: "fp16"
+    batch_size: 1
+
+# Driver Monitoring System Configuration
+dms:
+  face_detection:
+    model: "MediaPipe"  # Options: "MediaPipe", "YOLO", "RetinaFace"
+    confidence: 0.7
+    min_detection_size: 100  # pixels
+
+  landmark_detection:
+    model: "MediaPipe"
+    num_landmarks: 468  # MediaPipe full mesh
+
+  gaze_estimation:
+    model: "L2CS-Net"
+    pretrained: "sentinel/models/dms/l2cs_gaze.pth"
+    input_size: [448, 448]
+    calibration_enabled: false
+
+  drowsiness_detection:
+    ear_threshold: 0.2  # Eye Aspect Ratio threshold
+    perclos_window: 60  # frames (2 seconds at 30fps)
+    perclos_threshold: 0.8
+    yawn_threshold: 0.6
+    yawn_consecutive_frames: 10
+    head_nod_threshold: 15  # degrees
+
+  distraction_classifier:
+    model: "MobileNetV3"
+    pretrained: "sentinel/models/dms/distraction_clf.pth"
+    classes:
+      - "attention_road"
+      - "phone_usage"
+      - "talking_passenger"
+      - "adjusting_controls"
+      - "eyes_closed"
+    confidence_threshold: 0.7
+
+  readiness_calculation:
+    weights:
+      alertness: 0.4
+      attention: 0.3
+      distraction: 0.3
+
+  inference:
+    device: "cuda"
+    precision: "fp16"
+
+# Contextual Intelligence Configuration
+intelligence:
+  risk_assessment:
+    ttc_calculation:
+      method: "constant_velocity"  # Options: "constant_velocity", "kalman_filter"
+      safety_margin: 1.5  # meters
+
+    trajectory_prediction:
+      horizon: 3.0  # seconds
+      dt: 0.1  # time step
+      method: "linear"  # Options: "linear", "kalman", "lstm"
+
+    zone_mapping:
+      num_zones: 8
+      zones:
+        front: [-30, 30]        # degrees from straight ahead
+        front_left: [30, 75]
+        left: [75, 105]
+        rear_left: [105, 150]
+        rear: [150, -150]
+        rear_right: [-150, -105]
+        right: [-105, -75]
+        front_right: [-75, -30]
+
+    base_risk_weights:
+      ttc: 0.4
+      trajectory_conflict: 0.3
+      vulnerability: 0.2  # pedestrian > cyclist > vehicle
+      relative_speed: 0.1
+
+    thresholds:
+      hazard_detection: 0.3
+      intervention: 0.7
+      critical: 0.9
+
+# Alert System Configuration
+alerts:
+  suppression:
+    duplicate_window: 5.0  # seconds
+    max_simultaneous: 2
+
+  escalation:
+    critical_threshold: 0.9
+    high_threshold: 0.7
+    medium_threshold: 0.5
+
+  modalities:
+    visual:
+      enabled: true
+      display_duration: 3.0  # seconds
+      flash_rate: 2  # Hz for critical alerts
+      overlay_transparency: 0.7
+
+    audio:
+      enabled: true
+      volume: 0.8
+      critical_sound: "sentinel/sounds/alarm.wav"
+      warning_sound: "sentinel/sounds/beep.wav"
+      info_sound: "sentinel/sounds/notification.wav"
+
+    haptic:
+      enabled: false  # Not implemented yet
+      pulse_pattern: [200, 100, 200]  # milliseconds
+
+# Data Recording Configuration
+recording:
+  enabled: true
+  output_dir: "sentinel/scenarios"
+
+  triggers:
+    high_risk: true
+    risk_threshold: 0.7
+    driver_distracted: true
+    alert_generated: true
+    near_miss: true
+    near_miss_ttc: 1.5  # seconds
+    manual: true
+
+  duration:
+    pre_trigger: 5.0   # seconds before trigger
+    post_trigger: 10.0  # seconds after trigger
+
+  data_to_record:
+    camera_frames: true
+    bev_output: true
+    segmentation: true
+    detections: true
+    driver_state: true
+    risk_assessment: true
+    alerts: true
+    performance_metrics: true
+
+  compression:
+    enabled: true
+    video_codec: "h264"
+    video_quality: 23  # CRF value (lower = better quality)
+
+  export_formats:
+    - "json"
+    - "video"
+
+# Visualization Dashboard Configuration
+visualization:
+  enabled: true
+  host: "localhost"
+  port: 8000
+
+  update_rate: 30  # FPS
+
+  views:
+    bev:
+      enabled: true
+      show_segmentation: true
+      show_objects: true
+      show_trajectories: true
+      show_attention_zones: true
+
+    cameras:
+      enabled: true
+      layout: "grid"  # Options: "grid", "horizontal", "vertical"
+      show_detections: true
+
+    dms:
+      enabled: true
+      show_landmarks: true
+      show_gaze_vector: true
+      show_metrics: true
+
+    risk_panel:
+      enabled: true
+      max_hazards_display: 5
+
+    performance:
+      enabled: true
+      show_fps: true
+      show_latency: true
+      show_resource_usage: true
+
+  export:
+    screenshots_enabled: true
+    screenshots_dir: "sentinel/screenshots"
+
+# Performance Monitoring Configuration
+performance:
+  monitoring_enabled: true
+  metrics_collection_interval: 1.0  # seconds
+
+  targets:
+    min_fps: 30
+    max_latency_ms: 100
+    max_gpu_memory_mb: 8192
+    max_cpu_usage_percent: 60
+
+  alerts:
+    low_fps_threshold: 25
+    high_latency_threshold: 120
+    high_gpu_memory_threshold: 7500
+
+# Testing Configuration
+testing:
+  mock_cameras: false  # Use synthetic data instead of real cameras
+  mock_data_dir: "sentinel/tests/data"
+  synthetic_scenario: "highway"  # Options: "highway", "urban", "parking"
+  playback_speed: 1.0
+  deterministic: true
+  random_seed: 42
+
+# Advanced Options
+advanced:
+  enable_profiling: false
+  profiling_output: "sentinel/logs/profile.txt"
+  enable_debug_visualization: false
+  save_intermediate_outputs: false
+  ros2_integration: false
+  can_bus_integration: false
